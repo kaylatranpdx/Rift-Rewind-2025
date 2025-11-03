@@ -75,6 +75,4 @@ def aggregate_player_data(puuid, gameName, tagLine):
     aggregate_path = f"cache/stats_aggregate_{gameName}_{tagLine}.json"
     with open(aggregate_path, 'w', encoding='utf-8') as f:
         json.dump(summary, f, indent=2)
-    
-    print(f"Aggregated stats saved to {aggregate_path}")
     return summary
