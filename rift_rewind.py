@@ -219,9 +219,48 @@ def filtered_matches_cache(gameName, tagLine, details):
     cache_write(filtered_cache, filtered)
     return filtered
 
+#function to determine if cached data should be refreshed based on ttl
+def should_refresh(meta, ttl_hours=24):
+    if not meta or "fetched_at" not in meta:
+        return True
+    t = datetime.fromisoformat(meta["fetched_at"].replace("Z", "")).replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - t).total_seconds() / 3600
+
+    return age > ttl_hours
+
+#function to fetch the top 5 champion masteries and cache them for later analysis
+def champion_mastery_cache(puuid, gameName, tagLine, platform = PLATFORM, force_refresh=False, ttl_hours=24):
+    os.makedirs("cache", exist_ok=True)
+    mastery_cache = f"cache/{gameName}_{tagLine}_champion_masteries.json"
+    champ_payload = cache_read(mastery_cache)
+
+    if not force_refresh and champ_payload and not should_refresh(champ_payload.get("_meta"), ttl_hours):
+        return champ_payload
+
+    entries = get_masteries_by_puuid(puuid, platform=platform)
+    id_to_name, version = map_champion_id_to_name()
+
+    for entry in entries:
+        champ_id = entry["championId"]
+        entry["championName"] = id_to_name.get(champ_id, f"Unknown({champ_id})")
+
+    champ_payload = {
+        "entries": entries,
+        "_meta": {
+            "platform": platform,
+            "puuid": puuid,
+            "data_dragon_version": version,
+            "fetched_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        }
+    }
+
+    cache_write(mastery_cache, champ_payload)
+    return champ_payload
+
 def main():
     gameName = input("Enter Riot Game Name: ").strip()
     tagLine = input("Enter Riot Tag Line: ").strip()
+    region = input("Enter Region(americas, asia, europe) [default: americas]: ").strip()
     platform = input("Enter Platform(na1, euw1, etc.) [default: na1]: ").strip()
 
     puuid = get_puuid(gameName, tagLine)
@@ -229,22 +268,11 @@ def main():
         print("Failed to retrieve PUUID.")
         return
     
-    #print(f"PUUID: {puuid}")
-    global PLATFORM
+    global PLATFORM, REGION
+    REGION = region if region else REGION
     PLATFORM = platform if platform else PLATFORM
 
-    try:
-        rows, version = sort_champion_masteries(puuid, top_n=5)
-    except requests.HTTPError as e:
-        print("HTTP Error while fetching champion masteries:", e)
-        return
-    
-    print(f"Top 5 Champion Masteries for {gameName}#{tagLine} (Data Dragon version: {version}):")
-    print("-" * 60)
-    print(f"{'Champion':<15} {'Level':<7} {'Points':<10} {'Last Played':<25} {'Tokens Earned':<15}")
-    print("-" * 60)
-    for row in rows:
-        print(f"{row['championName']:<15} {row['level']:<7} {row['points']:<10} {row['lastPlayTime']:<25} {row['tokensEarned']:<15}")
+
 
 
 if __name__ == "__main__":
