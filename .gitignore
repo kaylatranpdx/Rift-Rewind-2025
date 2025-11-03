@@ -1,5 +1,5 @@
 # Virtual environment
-venv/
+venv311/
 
 # Python cache
 __pycache__/
@@ -7,6 +7,11 @@ __pycache__/
 
 # Environment variables
 .env
+
+# Data / JSON files
+cache/
+.cache/
+*.json
 
 # OS / editor files
 .DS_Store
