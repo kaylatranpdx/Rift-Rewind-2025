@@ -260,8 +260,9 @@ def champion_mastery_cache(puuid, gameName, tagLine, platform = PLATFORM, force_
 def main():
     gameName = input("Enter Riot Game Name: ").strip()
     tagLine = input("Enter Riot Tag Line: ").strip()
-    region = input("Enter Region(americas, asia, europe) [default: americas]: ").strip()
+    region = input("Enter Region(americas, europe, asia) [default: americas]: ").strip()
     platform = input("Enter Platform(na1, euw1, etc.) [default: na1]: ").strip()
+    force = input("Force refresh cached data? (y/n) [default: n]: ").strip().lower() == "y"
 
     puuid = get_puuid(gameName, tagLine)
     if not puuid:
@@ -272,7 +273,14 @@ def main():
     REGION = region if region else REGION
     PLATFORM = platform if platform else PLATFORM
 
+    match_ids = match_id_cache(puuid, gameName, tagLine) if not force else []
+    if force or not match_ids:
+        match_ids = fetch_match_ids(puuid, queue=QUEUE, region=REGION) or []
+        cache_write(f"cache/{gameName}_{tagLine}_match_ids.json", match_ids)
 
+    details = match_details_cache(gameName, tagLine, match_ids, force_refresh=force)
+    filtered = filtered_matches_cache(gameName, tagLine, details)
+    champ_masteries = champion_mastery_cache(puuid, gameName, tagLine, platform=PLATFORM, force_refresh=force)
 
 
 if __name__ == "__main__":
