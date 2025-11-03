@@ -1,6 +1,7 @@
 import os, time, json, math, asyncio, aiohttp, ssl, certifi
 from datetime import datetime, timedelta, timezone
 import requests
+from stat_aggregation import aggregate_player_data
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -13,7 +14,7 @@ riot_api_key = os.getenv("riot_api_key")
 
 REGION = "americas"
 PLATFORM = "na1"
-QUEUE = 420
+QUEUE = [400, 420, 430, 440]  # Normal Draft, Ranked Solo, Ranked Flex, Normal Blind
 COUNT = 100
 
 #get player univerally unique identifier from their game name and tag line
@@ -35,45 +36,45 @@ def get_year_window():
     return int(start.timestamp()), int(now.timestamp())
 
 #function to fetch all match ids for a given puuid within the past year, queue is set to ranked solo by default
-def fetch_match_ids(puuid, queue: int = QUEUE, region: str = REGION):
+def fetch_match_ids(puuid, region: str = REGION):
     start_time, end_time = get_year_window()
     all_ids: list[str] = []
-    start_idx = 0
 
-    while True:
-        params = {
-            "start": start_idx,
-            "count": COUNT,
-            "startTime": start_time,
-            "endTime": end_time
-        }
-        if queue is not None:
-            params["queue"] = queue
+    for q in QUEUE:
+        start_idx = 0
+        while True:
+            params = {
+                "start": start_idx,
+                "count": COUNT,
+                "startTime": start_time,
+                "endTime": end_time,
+                "queue": q
+            }
 
-        url = f"https://{region}.api.riotgames.com/lol/match/v5/matches/by-puuid/{puuid}/ids"
-        response = requests.get(url, headers={"X-Riot-Token": riot_api_key}, params=params, timeout=30)
+            url = f"https://{region}.api.riotgames.com/lol/match/v5/matches/by-puuid/{puuid}/ids"
+            response = requests.get(url, headers={"X-Riot-Token": riot_api_key}, params=params, timeout=30)
 
-        if response.status_code == 429:
-            retry = int(response.headers.get("Retry-After", 2))
-            time.sleep(retry + 1)
-            continue
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as e:
-            print(f"Error fetching match IDs at start={start_idx}: {e} {response.text[:200]}")
-            break
+            if response.status_code == 429:
+                retry = int(response.headers.get("Retry-After", 2))
+                time.sleep(retry + 1)
+                continue
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as e:
+                print(f"Error fetching match IDs at start={start_idx}: {e} {response.text[:200]}")
+                break
 
-        batch = response.json() or []
-        if not isinstance(batch, list):
-            print(f"Unexpected ID payload: {type(batch)} -> {batch}")
-            break
+            batch = response.json() or []
+            if not isinstance(batch, list):
+                print(f"Unexpected ID payload: {type(batch)} -> {batch}")
+                break
 
-        if not batch:
-            break
-        
-        all_ids.extend(batch)
-        start_idx += COUNT
-        time.sleep(0.15)
+            if not batch:
+                break
+            
+            all_ids.extend(batch)
+            start_idx += COUNT
+            time.sleep(0.15)
 
     return list(dict.fromkeys(all_ids))
     
@@ -172,7 +173,7 @@ def match_id_cache(puuid, gameName, tagLine):
     match_ids = cache_read(match_ids_cache)
 
     if not match_ids:
-        match_ids = fetch_match_ids(puuid, queue=QUEUE, region=REGION)
+        match_ids = fetch_match_ids(puuid, region=REGION)
         if match_ids is None:
             match_ids = []
         cache_write(match_ids_cache, match_ids)
@@ -275,13 +276,16 @@ def main():
 
     match_ids = match_id_cache(puuid, gameName, tagLine) if not force else []
     if force or not match_ids:
-        match_ids = fetch_match_ids(puuid, queue=QUEUE, region=REGION) or []
+        match_ids = fetch_match_ids(puuid, region=REGION) or []
         cache_write(f"cache/{gameName}_{tagLine}_match_ids.json", match_ids)
 
     details = match_details_cache(gameName, tagLine, match_ids, force_refresh=force)
     filtered = filtered_matches_cache(gameName, tagLine, details)
     champ_masteries = champion_mastery_cache(puuid, gameName, tagLine, platform=PLATFORM, force_refresh=force)
 
+    summary = aggregate_player_data(puuid, gameName, tagLine)
+    cache_write(f"cache/stats_aggregate_{gameName}_{tagLine}.json", summary)
+    print(f"Aggregated data saved to cache/stats_aggregate_{gameName}_{tagLine}.json")
 
 if __name__ == "__main__":
     main()
