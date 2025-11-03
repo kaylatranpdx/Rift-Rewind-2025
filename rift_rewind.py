@@ -154,7 +154,7 @@ def sort_champion_masteries(puuid, top_n = 5):
 
     return rows, version
 
-#function to write into a cache file and read from it, purpose is because Riot API has rate limits    
+#cache_write and cache_read functions to store and retrieve JSON data from files  
 def cache_write(path, obj):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
@@ -165,58 +165,86 @@ def cache_read(path):
             return json.load(f)
     return None
 
+#function to manage match id caching as to not crowd main
+def match_id_cache(puuid, gameName, tagLine):
+    match_ids_cache = f"cache/{gameName}_{tagLine}_match_ids.json"
+    os.makedirs("cache", exist_ok=True)
+    match_ids = cache_read(match_ids_cache)
+
+    if not match_ids:
+        match_ids = fetch_match_ids(puuid, queue=QUEUE, region=REGION)
+        if match_ids is None:
+            match_ids = []
+        cache_write(match_ids_cache, match_ids)
+    if len(match_ids) == 0:
+        print("No matches found, exiting.")
+        return None
+    return match_ids
+
+#function to manage match details caching as to not crowd main
+def match_details_cache(gameName, tagLine, match_ids, force_refresh=False):
+    details_cache = f"cache/{gameName}_{tagLine}_match_details.json"
+    os.makedirs("cache", exist_ok=True)
+    
+    details = None if force_refresh else cache_read(details_cache)
+
+    if details:
+        return details
+   
+    details = asyncio.run(fetch_all_matches(match_ids, region=REGION, concurrency=8))
+
+    if not details:
+        details = []
+
+    cache_write(details_cache, details)
+    return details
+
+#function to filter matches within the past year, used to not crowd main
+def filtered_matches_cache(gameName, tagLine, details):
+    filtered_cache = f"cache/{gameName}_{tagLine}_filtered_matches.json"
+    os.makedirs("cache", exist_ok=True)
+
+    start_time, end_time = get_year_window()
+    filtered = []
+
+    for match in details:
+        info = match.get("info", {})
+        if not info:
+            continue
+
+        timestamp = int(info.get("gameStartTimestamp", 0) / 1000)
+        if start_time <= timestamp <= end_time:
+            filtered.append(match)
+
+    cache_write(filtered_cache, filtered)
+    return filtered
+
 def main():
     gameName = input("Enter Riot Game Name: ").strip()
     tagLine = input("Enter Riot Tag Line: ").strip()
+    platform = input("Enter Platform(na1, euw1, etc.) [default: na1]: ").strip()
 
     puuid = get_puuid(gameName, tagLine)
     if not puuid:
         print("Failed to retrieve PUUID.")
         return
     
-    print(f"PUUID: {puuid}")
+    #print(f"PUUID: {puuid}")
+    global PLATFORM
+    PLATFORM = platform if platform else PLATFORM
 
-    match_ids_cache = f"cache/{gameName}_{tagLine}_match_ids.json"
-    os.makedirs("cache", exist_ok=True)
-
-    match_ids = cache_read(match_ids_cache)
-    if not match_ids:
-        print("Fetching match IDs...")
-        match_ids = fetch_match_ids(puuid, queue=QUEUE, region=REGION)
-        if match_ids is None:
-            match_ids = []
-        print(f"Found {len(match_ids)} matches in the past year.")
-        cache_write(match_ids_cache, match_ids)
-    else:
-        print(f"Loaded {len(match_ids)} match IDs from cache.")
-
-    if len(match_ids) == 0:
-        print("No matches found, exiting.")
+    try:
+        rows, version = sort_champion_masteries(puuid, top_n=5)
+    except requests.HTTPError as e:
+        print("HTTP Error while fetching champion masteries:", e)
         return
-
-    details_cache = f"cache/{gameName}_{tagLine}_match_details.json"
-    details = cache_read(details_cache)
-    if not details:
-        print("Fetching match details...")
-        details = asyncio.run(fetch_all_matches(match_ids, region=REGION, concurrency=8))
-        print(f"Fetched {len(details)} match details.")
-        cache_write(details_cache, details)
-    else:
-        print(f"Loaded {len(details)} match details from cache.")
-
-    start_time, end_time = get_year_window()
-    filtered = []
-    for match in details:
-        info = match.get("info", {})
-        if not info:
-            continue
-        timestamp = int(info.get("gameStartTimestamp", 0) / 1000)
-        if start_time <= timestamp <= end_time:
-            filtered.append(match)
-
-    print(f"Kept {len(filtered)} matches after filtering by date.")
-    cache_write(f"cache/{gameName}_{tagLine}_filtered_matches.json", filtered)
-    print("Done, results saved.")
+    
+    print(f"Top 5 Champion Masteries for {gameName}#{tagLine} (Data Dragon version: {version}):")
+    print("-" * 60)
+    print(f"{'Champion':<15} {'Level':<7} {'Points':<10} {'Last Played':<25} {'Tokens Earned':<15}")
+    print("-" * 60)
+    for row in rows:
+        print(f"{row['championName']:<15} {row['level']:<7} {row['points']:<10} {row['lastPlayTime']:<25} {row['tokensEarned']:<15}")
 
 
 if __name__ == "__main__":
