@@ -32,5 +32,15 @@ export function title_from_radar(summary: Summary) {
         "Vision/Min": "Visionary"
     };
 
-    return '${map[top[0]]} ${map[top[1]] ?? ""}'.trim();
+    //return `${map[top[0]]} ${map[top[1]] ?? ""}`.trim();
+    return `${map[top[0]]}`.trim();
+}
+
+export function normal_champion_name(name: string) {
+    return name.replace(/\s+/g, '').replace(/['.']/g, '');
+}
+
+export function get_champ_splash(name: string, skin: number = 0): string {
+    const champ = normal_champion_name(name);
+    return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${champ}_${skin}.jpg`;
 }

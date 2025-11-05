@@ -16,7 +16,7 @@ export default function Home() {
     }
     setLoading(true);
     setErr(null);
-    const result = await fetch('api/summary?gameName=${gameName}&tagLine=${tagLine}');
+    const result = await fetch(`/api/summary?gameName=${gameName}&tagLine=${tagLine}`);
 
     if (!result.ok) {
       setErr("Failed to fetch summary. Please check the Game Name and Tag Line.");

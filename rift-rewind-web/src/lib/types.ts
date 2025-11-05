@@ -1,6 +1,14 @@
 export type Summary = {
     player: string;
-    total_games: number;
+    total_time_mins: number;
+    total_time_hrs: number;
+    totalGames: number;
+    total_wins: number;
+    total_losses: number;
+    total_ranked: number;
+    ranked_win_rate: Record<string, number>;
+    normal_win_rate: Record<string, number>;
+    total_normal: number;
     win_rate_percent: number;
     average_kda: number;
     average_cs_per_min: number;

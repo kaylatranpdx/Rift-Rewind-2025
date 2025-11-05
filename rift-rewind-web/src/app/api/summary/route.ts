@@ -16,7 +16,7 @@ export async function GET(request: Request) {
             );
         }
 
-    const file = path.join(CACHE_ROOT, "stats_aggregate_${gameName}_${tagLine}.json");
+    const file = path.join(CACHE_ROOT, `stats_aggregate_${gameName}_${tagLine}.json`);
 
     if (!fs.existsSync(file)) {
         return NextResponse.json(
@@ -25,6 +25,6 @@ export async function GET(request: Request) {
             );
         }
 
-    const json_data = JSON.parse(fs.readFileSync(file, "utf-8"));
+    const json_data = JSON.parse(await fs.promises.readFile(file, "utf-8"));
     return NextResponse.json(json_data);
 }
